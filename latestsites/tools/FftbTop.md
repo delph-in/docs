@@ -30,7 +30,7 @@ You also need **art**:
 
 **Notes:**
 
-- On Ubuntu 18.04 **0.9.30** works, but **0.9.31** does not.
+- On Ubuntu 18.04 **0.9.30** works, but **0.9.31** does not, see [Trouble Shooting](https://delph-in.github.io/docs/tools/FftbTop#trouble-shooting).
 - the webdir (with the javascript and css) is only included with
 **fftb 0.9.31**, in the directory assets
 
@@ -271,4 +271,50 @@ can't find the environment variable LOGNAME. To set it use
 
     export LOGNAME=myuser
 
-Last update: 2023-04-26 by Olga Zamaraeva [[edit](https://github.com/delph-in/docs/wiki/FftbTop/_edit)]{% endraw %}
+## Running FFTB 0.9.31 on a recent Ubuntu
+
+`fftb` from `acetools-x86-0.9.31.tar.gz` fails on recent Ubuntu (seen with glibc 2.39):
+
+```
+fftb: symbol lookup error: fftb: undefined symbol: __get_cpu_features, version GLIBC_PRIVATE
+```
+
+It expects a private symbol that glibc moved out of `libc.so.6` in 2.23, so it needs glibc 2.22 or older. `ace`, `art`, `mkprof`, `ffmaster` and `ffworker` are not affected.
+
+**Fix:** run it with the Ubuntu 14.04 C library (2.19), unpacked beside the tools. No root needed.
+
+```bash
+# in the directory that holds acetools-x86-0.9.31/
+mkdir -p glibc-2.19/dl && cd glibc-2.19/dl
+curl -LO http://security.ubuntu.com/ubuntu/pool/main/e/eglibc/libc6_2.19-0ubuntu6.15_amd64.deb
+curl -LO http://security.ubuntu.com/ubuntu/pool/main/e/eglibc/libc-bin_2.19-0ubuntu6.15_amd64.deb
+curl -LO http://archive.ubuntu.com/ubuntu/pool/main/g/gccgo-6/libgcc1_6.0.1-0ubuntu1_amd64.deb
+for d in *.deb; do dpkg-deb -x "$d" ..; done
+cd ../..
+
+# the old library cannot read the system's locale files; give it its own
+cp -r glibc-2.19/usr/lib/locale/C.UTF-8 glibc-2.19/usr/lib/locale/en_US.UTF-8
+```
+
+Save as `fftb` in the same directory:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$here/glibc-2.19"
+lib="$root/lib/x86_64-linux-gnu"
+export LOCPATH="$root/usr/lib/locale"
+export LC_ALL=en_US.UTF-8
+exec "$lib/ld-2.19.so" --library-path "$lib" "$here/acetools-x86-0.9.31/fftb" "$@"
+```
+
+Then:
+
+```bash
+bash fftb -g grm.dat --browser --webdir acetools-x86-0.9.31/assets/ profile
+```
+
+Without the locale step, `fftb` aborts with `loadlocale.c:129: _nl_intern_locale_data: Assertion ... failed`.
+
+Last update: 2026-12-04 by Francis Bond [[edit](https://github.com/delph-in/docs/wiki/FftbTop/_edit)]{% endraw %}

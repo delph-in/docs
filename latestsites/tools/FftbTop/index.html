@@ -642,7 +642,7 @@ ace-0.9.30-x86-64.tar.gz)</p>
 <p><strong>Notes:</strong></p>
 
 <ul>
-  <li>On Ubuntu 18.04 <strong>0.9.30</strong> works, but <strong>0.9.31</strong> does not.</li>
+  <li>On Ubuntu 18.04 <strong>0.9.30</strong> works, but <strong>0.9.31</strong> does not, see <a href="https://delph-in.github.io/docs/tools/FftbTop#trouble-shooting">Trouble Shooting</a>.</li>
   <li>the webdir (with the javascript and css) is only included with
 <strong>fftb 0.9.31</strong>, in the directory assets</li>
 </ul>
@@ -898,7 +898,49 @@ can’t find the environment variable LOGNAME. To set it use</p>
 <div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>export LOGNAME=myuser
 </code></pre></div></div>
 
-<p>Last update: 2023-04-26 by Olga Zamaraeva [<a href="https://github.com/delph-in/docs/wiki/FftbTop/_edit">edit</a>]</p>
+<h2 id="running-fftb-0931-on-a-recent-ubuntu">Running FFTB 0.9.31 on a recent Ubuntu</h2>
+
+<p><code class="language-plaintext highlighter-rouge">fftb</code> from <code class="language-plaintext highlighter-rouge">acetools-x86-0.9.31.tar.gz</code> fails on recent Ubuntu (seen with glibc 2.39):</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>fftb: symbol lookup error: fftb: undefined symbol: __get_cpu_features, version GLIBC_PRIVATE
+</code></pre></div></div>
+
+<p>It expects a private symbol that glibc moved out of <code class="language-plaintext highlighter-rouge">libc.so.6</code> in 2.23, so it needs glibc 2.22 or older. <code class="language-plaintext highlighter-rouge">ace</code>, <code class="language-plaintext highlighter-rouge">art</code>, <code class="language-plaintext highlighter-rouge">mkprof</code>, <code class="language-plaintext highlighter-rouge">ffmaster</code> and <code class="language-plaintext highlighter-rouge">ffworker</code> are not affected.</p>
+
+<p><strong>Fix:</strong> run it with the Ubuntu 14.04 C library (2.19), unpacked beside the tools. No root needed.</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># in the directory that holds acetools-x86-0.9.31/</span>
+<span class="nb">mkdir</span> <span class="nt">-p</span> glibc-2.19/dl <span class="o">&amp;&amp;</span> <span class="nb">cd </span>glibc-2.19/dl
+curl <span class="nt">-LO</span> http://security.ubuntu.com/ubuntu/pool/main/e/eglibc/libc6_2.19-0ubuntu6.15_amd64.deb
+curl <span class="nt">-LO</span> http://security.ubuntu.com/ubuntu/pool/main/e/eglibc/libc-bin_2.19-0ubuntu6.15_amd64.deb
+curl <span class="nt">-LO</span> http://archive.ubuntu.com/ubuntu/pool/main/g/gccgo-6/libgcc1_6.0.1-0ubuntu1_amd64.deb
+<span class="k">for </span>d <span class="k">in</span> <span class="k">*</span>.deb<span class="p">;</span> <span class="k">do </span>dpkg-deb <span class="nt">-x</span> <span class="s2">"</span><span class="nv">$d</span><span class="s2">"</span> ..<span class="p">;</span> <span class="k">done
+</span><span class="nb">cd</span> ../..
+
+<span class="c"># the old library cannot read the system's locale files; give it its own</span>
+<span class="nb">cp</span> <span class="nt">-r</span> glibc-2.19/usr/lib/locale/C.UTF-8 glibc-2.19/usr/lib/locale/en_US.UTF-8
+</code></pre></div></div>
+
+<p>Save as <code class="language-plaintext highlighter-rouge">fftb</code> in the same directory:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c">#!/usr/bin/env bash</span>
+<span class="nb">set</span> <span class="nt">-euo</span> pipefail
+<span class="nv">here</span><span class="o">=</span><span class="s2">"</span><span class="si">$(</span><span class="nb">cd</span> <span class="s2">"</span><span class="si">$(</span><span class="nb">dirname</span> <span class="s2">"</span><span class="k">${</span><span class="nv">BASH_SOURCE</span><span class="p">[0]</span><span class="k">}</span><span class="s2">"</span><span class="si">)</span><span class="s2">"</span> <span class="o">&amp;&amp;</span> <span class="nb">pwd</span><span class="si">)</span><span class="s2">"</span>
+<span class="nv">root</span><span class="o">=</span><span class="s2">"</span><span class="nv">$here</span><span class="s2">/glibc-2.19"</span>
+<span class="nv">lib</span><span class="o">=</span><span class="s2">"</span><span class="nv">$root</span><span class="s2">/lib/x86_64-linux-gnu"</span>
+<span class="nb">export </span><span class="nv">LOCPATH</span><span class="o">=</span><span class="s2">"</span><span class="nv">$root</span><span class="s2">/usr/lib/locale"</span>
+<span class="nb">export </span><span class="nv">LC_ALL</span><span class="o">=</span>en_US.UTF-8
+<span class="nb">exec</span> <span class="s2">"</span><span class="nv">$lib</span><span class="s2">/ld-2.19.so"</span> <span class="nt">--library-path</span> <span class="s2">"</span><span class="nv">$lib</span><span class="s2">"</span> <span class="s2">"</span><span class="nv">$here</span><span class="s2">/acetools-x86-0.9.31/fftb"</span> <span class="s2">"</span><span class="nv">$@</span><span class="s2">"</span>
+</code></pre></div></div>
+
+<p>Then:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>bash fftb <span class="nt">-g</span> grm.dat <span class="nt">--browser</span> <span class="nt">--webdir</span> acetools-x86-0.9.31/assets/ profile
+</code></pre></div></div>
+
+<p>Without the locale step, <code class="language-plaintext highlighter-rouge">fftb</code> aborts with <code class="language-plaintext highlighter-rouge">loadlocale.c:129: _nl_intern_locale_data: Assertion ... failed</code>.</p>
+
+<p>Last update: 2026-12-04 by Francis Bond [<a href="https://github.com/delph-in/docs/wiki/FftbTop/_edit">edit</a>]</p>
 
         
       </section>
